@@ -6,6 +6,29 @@ from arraylib.predict_locations import getX, fit_nnomp
 from itertools import product
 import seaborn as sns
 
+# columns of tnseeker's all_insertions_<name>.csv used by the simulations
+INSERTION_COLUMNS = ["Read Counts", "Gene Name", "Relative Position in Gene (0-1)"]
+
+def read_insertions(data):
+    """Read tnseeker's insertion table, all_insertions_<name>.csv, with the
+    columns used by the simulations.
+
+    Parameters
+    ----------
+    data : str
+        filepath to tnseeker output file all_insertions_<name>.csv.
+
+    Returns
+    -------
+    pd.DataFrame
+        the columns INSERTION_COLUMNS of the table
+    """
+    header = pd.read_csv(data, nrows=0).columns
+    missing = [column for column in INSERTION_COLUMNS if column not in header]
+    if missing:
+        raise ValueError(f"{data} is not a tnseeker insertion table: missing column(s) {missing}")
+    return pd.read_csv(data, usecols=INSERTION_COLUMNS)
+
 def simulate_required_arraysize(data, 
                                 minsize,
                                 maxsize,
@@ -98,7 +121,7 @@ def simulate_unique_genes(data,
         DataFrame with mean and standard deviation of the number of unique genes and array size
 
     """
-    data = pd.read_csv(data)    
+    data = read_insertions(data)
     dist = data["Read Counts"]/np.sum(data["Read Counts"])
 
     result_df = pd.DataFrame(columns = ["Arraysize", "Mean", "Std"], index = arrsize)
@@ -191,7 +214,7 @@ def simulate_deconvolution(data,
     """
      
     gridsize=np.linspace(minsize,maxsize, number_of_simulations, dtype=int)
-    data = pd.read_csv(data)
+    data = read_insertions(data)
     poolsize = data.shape[0]
     pool = data["Read Counts"]/np.sum(data["Read Counts"])
     
