@@ -213,14 +213,14 @@ def coords2genes(experiment, locations):
                 else:
                     out.loc[idx,"Locus_tag"] =  "Not_found"
     
-                if f.strand == 1:
+                if f.location.strand == 1:
                     length = end-start
                     length_from_start = c-start
                     percent_from_start = length_from_start/length
                     out.loc[idx, "Percent_from_start"] = percent_from_start
                     out.loc[idx, "Gene_orientation"] = "+"
     
-                if f.strand == -1:
+                if f.location.strand == -1:
                     length = end-start
                     length_from_start = end - c
                     percent_from_start = length_from_start/length

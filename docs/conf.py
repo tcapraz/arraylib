@@ -18,8 +18,8 @@ project = 'arraylib'
 copyright = '2023, Tuemay Capraz'
 author = 'Tuemay Capraz'
 
-release = '0.1'
-version = '0.1.0'
+release = '2.0'
+version = '2.0.0'
 
 # -- General configuration ---------------------------------------------------
 
