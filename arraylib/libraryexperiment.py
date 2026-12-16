@@ -2,14 +2,13 @@
 # -*- coding: utf-8 -*-
 
 from arraylib.config import get_input_files, get_pool_dicts, set_up_tmpdir
-from arraylib.io import txt_writer, file_compiler
+from arraylib.io import txt_writer
 from arraylib.alignment import run_bowtie2, parse_bowtie2_output
-from arraylib.trimming import read_data, detect_barcodes
 from arraylib.generate_count_matrix import  get_count_matrix, get_hash_ids, filter_barcodes, local_filter_counts, global_filter_counts
 from arraylib.deconvolution import get_ambiguity, get_unambiguous_locations, coords2genes, transpose_location_summary, transpose_barcode_summary
 from arraylib.predict_locations import predict_ambiguous_locations
-import multiprocessing as mp
-from itertools import repeat
+import fast2q
+from tnseeker.reads_trimmer import trim_reads
 import os
 import pandas as pd
 import numpy as np
@@ -53,6 +52,9 @@ class LibraryExperiment(object):
         global_filter_thr : int
             threshold for global filter. read counts lower than 
             global_filter_thr are set to 0
+        input_dir_2 : str, optional
+            path to directory holding the mates of paired-end reads: for each
+            input fastq file, a file of the same name. Single-end reads if None
 
 
 
@@ -72,7 +74,8 @@ class LibraryExperiment(object):
                      bar_downstream,
                      filter_thr,
                      global_filter_thr,
-                     min_counts):
+                     min_counts,
+                     input_dir_2=None):
         
             # store input parameters
             self.cores = cores
@@ -88,6 +91,8 @@ class LibraryExperiment(object):
             self.filter_thr = filter_thr
             self.global_filter_thr = global_filter_thr
             self.min_counts = min_counts
+            self.input_dir_2 = input_dir_2
+            self.paired_end = input_dir_2 is not None
             if use_barcodes:
                 self.bar_upstream = bar_upstream
                 self.bar_downstream = bar_downstream
@@ -126,28 +131,33 @@ class LibraryExperiment(object):
             
             # if barcode only mode is run no need to trim sequences for alignment
             if barcode_only:
-                pool = mp.Pool(self.cores)
+                result = fast2q.count(self.input_file_paths, mode="extract",
+                                      upstream=self.bar_upstream, downstream=self.bar_downstream,
+                                      upstream_mismatches=1, downstream_mismatches=1, min_quality=0,
+                                      upstream_min_quality=0, downstream_min_quality=0, cpus=self.cores)
         
-                paths = pool.starmap_async(detect_barcodes, zip(self.input_file_paths, repeat(self))).get()
-        
-                pool.close()
-                pool.join()
-                
-                barcode_paths = [item for item in paths]
-        
-                file_compiler(os.path.join("temp", "alignment_result.csv"), barcode_paths)
+                # one line per read (file name, pool, barcode) for write_count_matrix;
+                # fast2q names each sample after its file, without the extensions
+                with open(os.path.join("temp", "alignment_result.csv"), "w") as out:
+                    for sample, counts in result.counts_df.items():
+                        poolname = self.file2pool[sample.split(".")[0]]
+                        for barcode, count in counts[counts > 0].items():
+                            out.write(f"{sample},{poolname},0,nan,{barcode},nan\n" * int(count))
     
             else:
-                pool = mp.Pool(self.cores)
-        
-                paths = pool.starmap_async(read_data, zip(self.input_file_paths, repeat(self))).get()
-        
-                pool.close()
-                pool.join()
-                
-                trimmed_paths = [item for item in paths]
-        
-                file_compiler(os.path.join("temp", "trimmed_sequences.fastq"), trimmed_paths)
+                # the pool travels in the read name, see parse_bowtie2_output
+                reads_2, output_2 = None, None
+                if self.paired_end:
+                    reads_2 = [os.path.join(self.input_dir_2, os.path.basename(path)) for path in self.input_file_paths]
+                    output_2 = os.path.join("temp", "trimmed_sequences_2.fastq")
+                trim_reads(self.input_file_paths, os.path.join("temp", "trimmed_sequences.fastq"),
+                           self.tn_seq, transposon_mismatches=self.tn_mismatches, min_phred=self.seq_quality,
+                           barcode_up=self.bar_upstream if self.use_barcodes else None,
+                           barcode_down=self.bar_downstream if self.use_barcodes else None,
+                           barcode_up_mismatches=1, barcode_down_mismatches=1,
+                           reads_2=reads_2, output_2=output_2,
+                           name_suffixes=[f":POOL:{self.file2pool[name]}" for name in self.input_file_names],
+                           threads=self.cores)
     
         
         def align_genomic_seq(self):

@@ -15,7 +15,7 @@ def test_integration(ddir):
                      "-c",
                      "8", 
                      "-t",
-                     " AGATGTGTATAAGAGACAG",
+                     "AGATGTGTATAAGAGACAG",
                      "-bu",
                      "CGAGGTCTCT",
                      "-bd",

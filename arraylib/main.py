@@ -70,17 +70,23 @@ from arraylib.config import run_tnseeker
               type=int,
               default=5,
               help='Minimum read counts for barcode to be inclucded')
+@click.option("--input_dir_2", '-i2',
+              metavar='<str>',
+              type=str,
+              default=None,
+              help='Directory with the mates of paired-end reads: a file of the same name for each input fastq file')
 def run(input_dir, exp_design, cores,map_quality,seq_quality,gb_ref, bowtie_ref, 
                                 tn_seq, tn_mismatch, 
                                 use_barcodes, bar_upstream, bar_downstream, filter_thr,
-                                global_filter_thr, min_counts):
+                                global_filter_thr, min_counts, input_dir_2):
     """ 
     Run pysudoku to process sequencing data from combnatorially pooled 
     arrayed libraries and infer the most likely locations for each mutant.
     INPUT_DIR should be a path to the directory containing the input fastq
     files and EXP_DESIGN a csv file with columns Filename, Poolname and 
     Pooldimension indicating which files belong to which pool and pooling 
-    dimension.
+    dimension. For paired-end reads, the mates of the reads (read 2) go in
+    a second directory, INPUT_DIR_2, in files of the same names.
     """
     if tn_seq == None:
         raise ValueError("Please provide the transposon sequence!")
@@ -94,7 +100,7 @@ def run(input_dir, exp_design, cores,map_quality,seq_quality,gb_ref, bowtie_ref,
     experiment = LibraryExperiment(cores,map_quality,seq_quality,gb_ref, bowtie_ref, 
                                     tn_seq, tn_mismatch, input_dir, exp_design,
                                     use_barcodes, bar_upstream, bar_downstream, filter_thr,
-                                    global_filter_thr,min_counts)
+                                    global_filter_thr,min_counts, input_dir_2)
     experiment.pools
     print("Found", str(len(experiment.file2pool)), "input files!")
     print("Running pysudoku with", str(len(experiment.pools)), "pools and ",
@@ -328,7 +334,8 @@ def deconvolve_validation(count_matrix, exp_design, cores, gb_ref, filter_thr, g
               default=None,
               help='Seed for random number generator')
 @click.option("--input_dir", 
-                type=str)
+                type=str,
+                help='Directory with the .gz read files of the pooled library, for tnseeker')
 @click.option("--cores", '-c',
               metavar='<str>',
               type=int,
@@ -347,7 +354,7 @@ def deconvolve_validation(count_matrix, exp_design, cores, gb_ref, filter_thr, g
 @click.option("--gb_ref", '-gb',
               metavar='<str>',
               type=str,
-              help='Path to the reference file + FASTA (both are required)')
+              help='Genome annotation file (GenBank or GFF3) for tnseeker')
 @click.option("--tn_seq", '-t',
               metavar='<str>',
               type=str,
@@ -357,26 +364,26 @@ def deconvolve_validation(count_matrix, exp_design, cores, gb_ref, filter_thr, g
               type=int,
               default=1,
               help='Number of transposon mismatches allowed')
-@click.option("--annotation_type", '-at',
+@click.option("--genome", '-fa',
               metavar='<str>',
               type=str,
-              default="GB",
-              help='Reference file type: GB or GFF')
-@click.option("--seq_type", '-st',
+              default=None,
+              help='Genome sequence (FASTA) for tnseeker, needed only when the annotation file holds no sequence')
+@click.option("--input_dir_2", '-i2',
               metavar='<str>',
               type=str,
-              default="SE",
-              help='Single-end (SE) or pair-end (PE)')
+              default=None,
+              help='Directory with the .gz read 2 files of paired-end reads, for tnseeker')
 @click.option("--name", '-na',
               metavar='<str>',
               type=str,
               default="tnseeker_out",
-              help='Name of the reference files (both reference and FASTA need to match)')
+              help='Name of the tnseeker run: tnseeker writes its results to the directory ./NAME')
 def plot_required_arraysize(tnseeker_output_path, minsize, maxsize, number_of_simulations, 
                                 number_of_repeats, gene_start, 
                                 gene_end, output_filename, output_plot, seed, input_dir, cores,
                                 map_quality, seq_quality, gb_ref, tn_seq, tn_mismatch, 
-                                annotation_type, seq_type, name):
+                                genome, input_dir_2, name):
     """
     Run simulation of how many mutants need to be picked for the arrayed 
     library to reach a certain number of unique genes. Simulations are based 
@@ -421,17 +428,16 @@ def plot_required_arraysize(tnseeker_output_path, minsize, maxsize, number_of_si
     """
 
     if tnseeker_output_path is None:
-        run_tnseeker(input_dir,
-                    cores,
-                    map_quality,
-                    seq_quality,
-                    gb_ref, 
-                    tn_seq, 
-                    tn_mismatch, 
-                    annotation_type,
-                    seq_type,
-                    name)
-        tnseeker_output_path = os.path.join(os.getcwd(), name, f"all_insertions_{name}.csv")
+        tnseeker_output_path = run_tnseeker(input_dir,
+                                            cores,
+                                            map_quality,
+                                            seq_quality,
+                                            gb_ref,
+                                            tn_seq,
+                                            tn_mismatch,
+                                            name,
+                                            genome,
+                                            input_dir_2)
 
     matplotlib.use('Agg')
     print("Simulating unique genes for arraysizes between", str(minsize), 
@@ -454,7 +460,8 @@ def plot_required_arraysize(tnseeker_output_path, minsize, maxsize, number_of_si
     
 @click.command()
 @click.option("--input_dir",
-              type=str)
+              type=str,
+              help='Directory with the .gz read files of the pooled library, for tnseeker')
 @click.option("--tnseeker_output_path", 
                 type=str,
                 default=None,
@@ -507,7 +514,7 @@ def plot_required_arraysize(tnseeker_output_path, minsize, maxsize, number_of_si
 @click.option("--gb_ref", '-gb',
               metavar='<str>',
               type=str,
-              help='Path to the reference file + FASTA (both are required)')
+              help='Genome annotation file (GenBank or GFF3) for tnseeker')
 @click.option("--tn_seq", '-t',
               metavar='<str>',
               type=str,
@@ -517,21 +524,21 @@ def plot_required_arraysize(tnseeker_output_path, minsize, maxsize, number_of_si
               type=int,
               default=1,
               help='Number of transposon mismatches allowed')
-@click.option("--annotation_type", '-at',
+@click.option("--genome", '-fa',
               metavar='<str>',
               type=str,
-              default="GB",
-              help='Reference file type: GB or GFF')
-@click.option("--seq_type", '-st',
+              default=None,
+              help='Genome sequence (FASTA) for tnseeker, needed only when the annotation file holds no sequence')
+@click.option("--input_dir_2", '-i2',
               metavar='<str>',
               type=str,
-              default="SE",
-              help='Single-end (SE) or pair-end (PE)')
+              default=None,
+              help='Directory with the .gz read 2 files of paired-end reads, for tnseeker')
 @click.option("--name", '-na',
               metavar='<str>',
               type=str,
               default="SE",
-              help='Name of the reference files (both reference and FASTA need to match)')
+              help='Name of the tnseeker run: tnseeker writes its results to the directory ./NAME')
 def plot_expected_deconvolution_accuracy(tnseeker_output_path, 
                                          minsize, 
                                          maxsize, 
@@ -540,7 +547,7 @@ def plot_expected_deconvolution_accuracy(tnseeker_output_path,
                                          output_plot,
                                          seed, input_dir, cores,
                                          map_quality, seq_quality, gb_ref, tn_seq, tn_mismatch, 
-                                         annotation_type, seq_type, name):
+                                         genome, input_dir_2, name):
     """
     Run simulations of count matrices followed by deconvolution. For each simulation
     precision and recall are calculated for a 3D and 4D grid of well plates. 
@@ -576,17 +583,16 @@ def plot_expected_deconvolution_accuracy(tnseeker_output_path,
         Scatter plot of number of mutants vs recall (or precision)
     """
     if tnseeker_output_path is None:
-        run_tnseeker(input_dir,
-                    cores,
-                    map_quality,
-                    seq_quality,
-                    gb_ref, 
-                    tn_seq, 
-                    tn_mismatch, 
-                    annotation_type,
-                    seq_type,
-                    name)
-        tnseeker_output_path = os.path.join(os.getcwd(), name, f"all_insertions_{name}.csv")
+        tnseeker_output_path = run_tnseeker(input_dir,
+                                            cores,
+                                            map_quality,
+                                            seq_quality,
+                                            gb_ref,
+                                            tn_seq,
+                                            tn_mismatch,
+                                            name,
+                                            genome,
+                                            input_dir_2)
     
     matplotlib.use('Agg')
     gridsize=np.linspace(minsize,maxsize, number_of_simulations, dtype=int)
