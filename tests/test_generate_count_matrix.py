@@ -1,7 +1,7 @@
 import pytest
 from arraylib.libraryexperiment import LibraryExperiment
 from arraylib.config import set_up_tmpdir
-from arraylib.generate_count_matrix import get_hash_ids, table_lookup, get_pool_table_line, get_count_matrix, filter_barcodes
+from arraylib.generate_count_matrix import get_hash_ids, table_lookup, get_pool_table_line, get_count_matrix, filter_barcodes, remove_empty_rows
 import numpy as np
 import os
 import pandas as pd
@@ -109,3 +109,11 @@ def test_filter_barcodes(ddir):
 
     filtered = filter_barcodes(data, experiment)
     assert all(data == filtered)
+
+def test_remove_empty_rows():
+    data = pd.DataFrame({"Barcode": ["a", "b", "c"],
+                         "P1": [0.0, 0.0, 12.5],
+                         "P2": [0.0, 3.0, 0.0]})
+    filtered = remove_empty_rows(data, ["P1", "P2"])
+    assert list(filtered["Barcode"]) == ["b", "c"]
+    assert list(filtered.index) == [0, 1]

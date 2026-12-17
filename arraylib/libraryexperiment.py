@@ -4,7 +4,7 @@
 from arraylib.config import get_input_files, get_pool_dicts, set_up_tmpdir
 from arraylib.io import txt_writer
 from arraylib.alignment import run_bowtie2, parse_bowtie2_output
-from arraylib.generate_count_matrix import  get_count_matrix, get_hash_ids, filter_barcodes, local_filter_counts, global_filter_counts
+from arraylib.generate_count_matrix import  get_count_matrix, get_hash_ids, filter_barcodes, local_filter_counts, global_filter_counts, remove_empty_rows
 from arraylib.deconvolution import get_ambiguity, get_unambiguous_locations, coords2genes, transpose_location_summary, transpose_barcode_summary
 from arraylib.predict_locations import predict_ambiguous_locations
 import fast2q
@@ -182,12 +182,18 @@ class LibraryExperiment(object):
             barcodes with very little read counts for a given mutant.
             Stores 4 differently processed count matrices in LibraryExperiment:
                 raw_count_matrix : contains raw counts for all detected mutants
-                count_matrix : contains raw counts for detected mutants, but 
-                                barcode that have count sums below 
-                                10 % of the max barcode are removed.
+                                with at least min_counts reads in total
+                count_matrix : contains raw counts for detected mutants. Unless
+                                barcode_only, barcodes that have count sums 
+                                below 10 % of the max barcode are removed.
                 normalized_count_matrix : cpm normalized count_matrix
-                filtered_count_matrix : local and global filters applied to
-                                        normalized_count_matrix
+                filtered_count_matrix : global filter applied to
+                                        normalized_count_matrix, mutants
+                                        that are then 0 in all pools removed,
+                                        and local filter applied. This is
+                                        the matrix used for deconvolution,
+                                        written to filtered_count_matrix.csv
+            Prints the number of barcodes remaining after each filter.
             
             Parameters
             ----------
@@ -212,32 +218,38 @@ class LibraryExperiment(object):
     
             count_mat = get_count_matrix(encoded_ids, bowtie_res, self)
             self.raw_count_mat = count_mat
-            if barcode_only:
-                self.count_mat = count_mat
-                self.filtered_count_mat = count_mat
-                count_mat.to_csv("count_matrix.csv", index=False, float_format="%.0f")
-            else:
-                filtered_count_mat = filter_barcodes(count_mat, self)
-                filtered_count_mat.to_csv("count_matrix.csv", index=False, float_format="%.0f")
-                
-                self.count_mat = filtered_count_mat
-    
+
+            def report(step, mat):
+                print(f"  {step:<40}{len(mat):>8} barcodes")
+
+            print("Barcodes remaining after each filter:")
+            print(f"  {'detected':<40}{len(np.unique(encoded_ids)):>8} barcodes")
+            report(f"min counts (>= {self.min_counts} reads)", count_mat)
+
+            if not barcode_only:
+                count_mat = filter_barcodes(count_mat, self)
+                report("barcode filter (>= 10% of mutant reads)", count_mat)
+            self.count_mat = count_mat
+            count_mat.to_csv("count_matrix.csv", index=False, float_format="%.0f")
+
             # normalize count matrix to counts per million
             normalized_count_mat = self.count_mat.copy()
-            normalized_count_mat_ = normalized_count_mat.copy()
-            counts = normalized_count_mat_[self.pools].values.astype(float)
-            
-            counts = (counts/np.sum(counts, axis=0))*1e6
-            normalized_count_mat_[self.pools] = counts
-            
-            self.normalized_count_mat = normalized_count_mat_
-            
-            # apply count filters to reduce noise
-            counts = global_filter_counts(counts, thr=self.global_filter_thr)
-            counts = local_filter_counts(counts, thr=self.filter_thr)
-            filtered_count_mat = normalized_count_mat_.copy()
-            filtered_count_mat[self.pools] = counts
+            counts = normalized_count_mat[self.pools].values.astype(float)
+            normalized_count_mat[self.pools] = (counts/np.sum(counts, axis=0))*1e6
+            self.normalized_count_mat = normalized_count_mat
+
+            # filters on CPM values to reduce noise
+            filtered_count_mat = normalized_count_mat.copy()
+            filtered_count_mat[self.pools] = global_filter_counts(
+                filtered_count_mat[self.pools].values.astype(float), thr=self.global_filter_thr)
+            filtered_count_mat = remove_empty_rows(filtered_count_mat, self.pools)
+            report(f"global filter (>= {self.global_filter_thr} CPM)", filtered_count_mat)
+            filtered_count_mat[self.pools] = local_filter_counts(
+                filtered_count_mat[self.pools].values.astype(float), thr=self.filter_thr)
+            # the local filter never removes a barcode (its max always passes)
+            report(f"local filter (>= {self.filter_thr} x barcode max)", filtered_count_mat)
             self.filtered_count_mat = filtered_count_mat
+            filtered_count_mat.to_csv("filtered_count_matrix.csv", index=False)
             
         def deconvolve(self, barcode_only=False, count_mat="filtered"):
             """
