@@ -1,3 +1,12 @@
 /arraylib/__pycache__
 /tests/__pycache__
 /INSTRUCTIONS.txt
+.DS_Store
+__pycache__
+mc0/
+mc10/
+arraylib_cmd.sh
+explore.ipynb
+temp/
+tests/test_data/UTI89_design.csv
+tests/test_data/UTI89_fastq

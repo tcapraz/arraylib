@@ -144,6 +144,26 @@ def global_filter_counts(counts, thr=5):
     
     return counts
 
+def remove_empty_rows(count_mat, pools):
+    """
+    Remove mutants whose counts are 0 in all pools, e.g. after filtering.
+
+    Parameters
+    ----------
+    count_mat : pandas dataframe
+        count matrix
+    pools : list of str
+        names of the pool columns
+
+    Returns
+    -------
+    pandas dataframe
+        count matrix without all-zero rows
+
+    """
+    keep = (count_mat[pools] != 0).any(axis=1)
+    return count_mat[keep].reset_index(drop=True)
+
 def get_pool_table_line(id_, bowtie_res, all_ids, pools, poolidx_dict):
     """
     
