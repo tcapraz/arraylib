@@ -184,8 +184,11 @@ class LibraryExperiment(object):
                 raw_count_matrix : contains raw counts for all detected mutants
                                 with at least min_counts reads in total
                 count_matrix : contains raw counts for detected mutants. Unless
-                                barcode_only, barcodes that have count sums 
-                                below 10 % of the max barcode are removed.
+                                barcode_only, barcodes that carry less than
+                                10 % of the reads of their mutant (same
+                                position and orientation) are removed, so
+                                not every mutant passing min_counts is kept.
+                                Written to count_matrix.csv
                 normalized_count_matrix : cpm normalized count_matrix
                 filtered_count_matrix : global filter applied to
                                         normalized_count_matrix, mutants
